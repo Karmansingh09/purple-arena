@@ -17,12 +17,17 @@ in later as a third backend implementing the same interface.
 
 from __future__ import annotations
 
+import json
 import os
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 
 DEFAULT_MODEL = "claude-sonnet-5-6"
+DEFAULT_OLLAMA_MODEL = "llama3.2:3b"   # small, tool-capable, ~2GB — runs on CPU
+DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 
 
 @dataclass(frozen=True)
@@ -115,6 +120,120 @@ class AnthropicClient:
         )
 
 
+# ── Ollama (free, local, no key) ──────────────────────────────────────────────
+
+def _blocks_text(content: Any) -> str:
+    """Flatten a string or a list of content blocks to plain text."""
+    if isinstance(content, str):
+        return content
+    parts = []
+    for b in content or []:
+        if isinstance(b, dict) and b.get("type") == "text":
+            parts.append(b.get("text", ""))
+    return "\n".join(parts)
+
+
+def to_ollama_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Anthropic tool schemas -> Ollama's OpenAI-style function schemas."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": t["name"],
+                "description": t.get("description", ""),
+                "parameters": t.get("input_schema", {"type": "object", "properties": {}}),
+            },
+        }
+        for t in tools
+    ]
+
+
+def to_ollama_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Translate the arena's Anthropic-shaped transcript into Ollama messages.
+
+    Ollama has no tool_use IDs, matching tool results to calls by order, so the
+    synthetic IDs the arena uses are simply dropped here.
+    """
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        role, content = m["role"], m["content"]
+        if isinstance(content, str):
+            out.append({"role": role, "content": content})
+            continue
+        if role == "assistant":
+            text = _blocks_text(content)
+            tool_calls = [
+                {"type": "function", "function": {"name": b["name"], "arguments": b.get("input", {})}}
+                for b in content if isinstance(b, dict) and b.get("type") == "tool_use"
+            ]
+            msg: dict[str, Any] = {"role": "assistant", "content": text}
+            if tool_calls:
+                msg["tool_calls"] = tool_calls
+            out.append(msg)
+        else:  # user turn — may carry tool_result blocks and/or text
+            for b in content:
+                if isinstance(b, dict) and b.get("type") == "tool_result":
+                    c = b.get("content", "")
+                    out.append({"role": "tool", "content": c if isinstance(c, str) else _blocks_text(c)})
+            text = _blocks_text(content)
+            if text:
+                out.append({"role": "user", "content": text})
+    return out
+
+
+class OllamaClient:
+    """Local model over Ollama's /api/chat. Free, offline, no API key."""
+
+    def __init__(self, model: str = DEFAULT_OLLAMA_MODEL, host: str | None = None):
+        self.model = model
+        self.host = (host or os.environ.get("OLLAMA_HOST") or DEFAULT_OLLAMA_HOST).rstrip("/")
+
+    def complete(self, system, messages, tools, max_tokens=4096, temperature=0.4) -> LLMResponse:
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, *to_ollama_messages(messages)],
+            "tools": to_ollama_tools(tools or []),
+            "stream": False,
+            "options": {"temperature": temperature, "num_predict": max_tokens},
+        }
+        data = json.dumps(payload).encode()
+        req = urllib.request.Request(
+            f"{self.host}/api/chat", data=data, headers={"Content-Type": "application/json"}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=600) as resp:
+                body = json.loads(resp.read())
+        except urllib.error.URLError as exc:
+            raise RuntimeError(
+                f"Cannot reach Ollama at {self.host} ({exc}). Install it "
+                f"(https://ollama.com) and run `ollama pull {self.model}`, or use --dry-run."
+            ) from exc
+
+        msg = body.get("message", {})
+        text = msg.get("content", "") or ""
+        tool_calls: list[ToolCall] = []
+        assistant_content: list[dict[str, Any]] = []
+        if text:
+            assistant_content.append({"type": "text", "text": text})
+        for i, tc in enumerate(msg.get("tool_calls", []) or []):
+            fn = tc.get("function", {})
+            args = fn.get("arguments", {})
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = {"_raw": args}
+            cid = f"call_{i}"
+            tool_calls.append(ToolCall(id=cid, name=fn.get("name", ""), input=args))
+            assistant_content.append({"type": "tool_use", "id": cid, "name": fn.get("name", ""), "input": args})
+        return LLMResponse(
+            text=text,
+            tool_calls=tool_calls,
+            stop_reason="tool_use" if tool_calls else "end_turn",
+            assistant_content=assistant_content,
+        )
+
+
 def make_client(model_cfg: dict, dry_run: bool = False) -> LLMClient:
     """Build a client from the ``model:`` block of arena.yaml."""
     if dry_run:
@@ -122,7 +241,9 @@ def make_client(model_cfg: dict, dry_run: bool = False) -> LLMClient:
     provider = (model_cfg.get("provider") or "anthropic").lower()
     if provider == "anthropic":
         return AnthropicClient(model=model_cfg.get("name", DEFAULT_MODEL))
-    raise ValueError(f"unknown model provider {provider!r} (try 'anthropic', or --dry-run)")
+    if provider == "ollama":
+        return OllamaClient(model=model_cfg.get("name") or DEFAULT_OLLAMA_MODEL, host=model_cfg.get("host"))
+    raise ValueError(f"unknown model provider {provider!r} (try 'anthropic', 'ollama', or --dry-run)")
 
 
 def tool_result_message(results: list[tuple[str, str, bool]]) -> dict[str, Any]:

@@ -57,7 +57,7 @@ Runs end to end. Built incrementally — see the commit history.
 | Scope gate         | done — allowlist + deny-CIDRs + lab containment   |
 | Lab (docker)       | done — isolated net, Juice Shop + DVWA, sensor    |
 | Referee / scoring  | done — flags, captures, health checks, scoring    |
-| Model layer        | done — Anthropic + dry-run, swappable             |
+| Model layer        | done — Ollama (free/local) + Anthropic + dry-run  |
 | Tool layer         | done — scope-gated red tools, blue tools          |
 | Agents             | done — red/blue turn loop with budgets            |
 | Orchestrator + CLI | done — `python -m arena run`                      |
@@ -70,29 +70,43 @@ Runs end to end. Built incrementally — see the commit history.
 pip install -r requirements.txt
 cp config/scope.example.yaml config/scope.yaml      # your local allowlist
 
-# 1) Exercise the whole pipeline for free — no Docker, no model calls:
+# 1) Exercise the whole pipeline for free — no Docker, no model, no network:
 python -m arena run --dry-run --rounds 3
+```
 
-# 2) A live run (needs the lab up and an API key):
+### Play for real, for free (local model)
+
+The default `model.provider` is **ollama**, so a real game runs on a model on
+your own machine — no API key, no bill. Install [Ollama](https://ollama.com),
+pull a small tool-capable model, bring the lab up, and run:
+
+```bash
+ollama pull llama3.2:3b            # ~2GB, one-time download
 cd lab && docker compose pull
 docker compose --profile targets --profile sensor --profile red up -d
 docker exec purple-arena-red-1 bash /provision.sh
-cd .. && export ANTHROPIC_API_KEY=sk-...
-python -m arena run --rounds 5
-
+cd .. && python -m arena run --rounds 3
 # open the scoreboard the run prints, e.g. runs/<id>/index.html
 ```
 
-A live run calls the model many times across six-plus agent turns per round,
-so it costs tokens. Start with a small `--rounds` and one target.
+On a CPU-only machine this is slow and the gameplay is clumsier than a hosted
+model, but it costs nothing and never leaves your machine.
+
+### Play with a hosted model (paid)
+
+Set `model.provider: anthropic` and a model id in `config/arena.yaml`
+(`claude-haiku-5-5` is cheapest), export `ANTHROPIC_API_KEY`, and run the same
+command. This calls the API many times per round, so it costs tokens — start
+with `--rounds 1` and one target.
 
 ## Requirements
 
-- Docker + Docker Compose
+- Docker + Docker Compose (for the lab)
 - Python 3.11+
-- An Anthropic API key for the agents (`ANTHROPIC_API_KEY`), or run in `--dry-run` to
-  exercise the plumbing without any model calls. The model layer is swappable so a local
-  model can be slotted in later.
+- A model for the agents, one of:
+  - **Ollama** (free, local, the default) — no key, runs on your machine;
+  - an **Anthropic API key** (`ANTHROPIC_API_KEY`, paid) with `provider: anthropic`;
+  - nothing at all, with `--dry-run`, which exercises the plumbing and never calls a model.
 
 ## License
 
