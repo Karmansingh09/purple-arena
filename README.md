@@ -112,6 +112,10 @@ with `--rounds 1` and one target.
   - an **Anthropic API key** (`ANTHROPIC_API_KEY`, paid) with `provider: anthropic`;
   - nothing at all, with `--dry-run`, which exercises the plumbing and never calls a model.
 
+## Author
+
+Created by **[Karmansingh09](https://github.com/Karmansingh09)**.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
