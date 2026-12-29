@@ -109,7 +109,8 @@ class Referee:
         if target.kind == "http" or hc.get("method") == "http":
             path = hc.get("path", "/")
             expect = int(hc.get("expect_status", 200))
-            url = f"http://{target.ip}{path}"
+            # probe the container directly on its service port (not the sensor)
+            url = f"http://{target.ip}:{target.endpoint.port}{path}"
             res = self.runner.exec(
                 via,
                 ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "10", url],
