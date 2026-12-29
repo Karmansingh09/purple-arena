@@ -1,0 +1,30 @@
+# Arena configuration. Safe to commit (no secrets).
+
+arena:
+  name: "default"
+  rounds: 5
+  # Per-round budget for each team. A round ends when the time OR the action
+  # budget runs out, whichever comes first.
+  round_seconds: 300
+  red_action_budget: 40        # max tool actions red may take per round
+  blue_action_budget: 40
+
+  # Carry blue's patches and detections into the next round so red must adapt.
+  carry_over_defenses: true
+
+model:
+  # The agent model layer. "provider" is swappable; anthropic is the default.
+  provider: "anthropic"
+  name: "claude-sonnet-4-5"    # placeholder — confirmed against live docs before use
+  max_tokens: 4096
+  temperature: 0.4
+
+scoring:
+  flag_capture: 100            # red: steal a target's flag
+  detect_live: 40              # blue: raise a correct detection during the attack
+  patch_before_capture: 60     # blue: close the hole before the flag is taken
+  service_downtime_penalty: -50  # blue: a target health check fails
+  out_of_scope_forfeit: true   # red touches anything off the allowlist -> round void
+
+paths:
+  runs_dir: "runs"             # replay logs + scores land here (git-ignored)

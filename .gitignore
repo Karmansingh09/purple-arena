@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets / local config — never commit these
+.env
+*.local.yaml
+config/scope.yaml           # the live allowlist is local-only; ship scope.example.yaml
+
+# Runtime artifacts
+runs/                       # per-round replay logs, scores, captured evidence
+*.log
+lab/sensor/logs/
+lab/sensor/rules/local-*.rules   # detections blue writes at runtime
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
