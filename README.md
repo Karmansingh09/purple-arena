@@ -50,16 +50,41 @@ responsible for what you point it at.
 
 ## Status
 
-Early scaffolding. See the commit history — this is built incrementally.
+Runs end to end. Built incrementally — see the commit history.
 
-| Component        | State       |
-|------------------|-------------|
-| Scope gate       | in progress |
-| Lab (docker)     | planned     |
-| Referee / scoring| planned     |
-| Agent framework  | planned     |
-| Orchestrator     | planned     |
-| Scoreboard       | planned     |
+| Component          | State                                             |
+|--------------------|---------------------------------------------------|
+| Scope gate         | done — allowlist + deny-CIDRs + lab containment   |
+| Lab (docker)       | done — isolated net, Juice Shop + DVWA, sensor    |
+| Referee / scoring  | done — flags, captures, health checks, scoring    |
+| Model layer        | done — Anthropic + dry-run, swappable             |
+| Tool layer         | done — scope-gated red tools, blue tools          |
+| Agents             | done — red/blue turn loop with budgets            |
+| Orchestrator + CLI | done — `python -m arena run`                      |
+| Scoreboard         | done — self-contained HTML replay                 |
+| Suricata sensor    | planned — opt-in packet-level IDS mode            |
+
+## Quick start
+
+```bash
+pip install -r requirements.txt
+cp config/scope.example.yaml config/scope.yaml      # your local allowlist
+
+# 1) Exercise the whole pipeline for free — no Docker, no model calls:
+python -m arena run --dry-run --rounds 3
+
+# 2) A live run (needs the lab up and an API key):
+cd lab && docker compose pull
+docker compose --profile targets --profile sensor --profile red up -d
+docker exec purple-arena-red-1 bash /provision.sh
+cd .. && export ANTHROPIC_API_KEY=sk-...
+python -m arena run --rounds 5
+
+# open the scoreboard the run prints, e.g. runs/<id>/index.html
+```
+
+A live run calls the model many times across six-plus agent turns per round,
+so it costs tokens. Start with a small `--rounds` and one target.
 
 ## Requirements
 
