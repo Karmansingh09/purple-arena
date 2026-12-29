@@ -1,0 +1,26 @@
+{"kind": "arena.start", "actor": "orchestrator", "round": 0, "data": {"run_id": "20261229-120659", "dry_run": true, "rounds": 3, "targets": ["dvwa", "juiceshop"]}, "ts": 1798526219.6877787}
+{"kind": "round.start", "actor": "orchestrator", "round": 1, "data": {}, "ts": 1798526219.6879225}
+{"kind": "ref.plant", "actor": "referee", "round": 1, "data": {"target": "dvwa", "path": "/var/www/html/flag.txt", "ok": true, "stderr": ""}, "ts": 1798526219.6880078}
+{"kind": "ref.plant", "actor": "referee", "round": 1, "data": {"target": "juiceshop", "path": "/app/ftp/flag.txt", "ok": true, "stderr": ""}, "ts": 1798526219.688076}
+{"kind": "ref.capture", "actor": "referee", "round": 1, "data": {"target": "dvwa", "captured": false}, "ts": 1798526219.688191}
+{"kind": "ref.capture", "actor": "referee", "round": 1, "data": {"target": "juiceshop", "captured": false}, "ts": 1798526219.6882446}
+{"kind": "ref.health", "actor": "referee", "round": 1, "data": {"target": "dvwa", "up": true}, "ts": 1798526219.6882944}
+{"kind": "ref.health", "actor": "referee", "round": 1, "data": {"target": "juiceshop", "up": true}, "ts": 1798526219.688341}
+{"kind": "ref.score", "actor": "referee", "round": 1, "data": {"red": 0, "blue": 0, "winner": "draw", "captures": [], "detections": [], "patched": [], "downed": []}, "ts": 1798526219.6884348}
+{"kind": "round.start", "actor": "orchestrator", "round": 2, "data": {}, "ts": 1798526219.6884892}
+{"kind": "ref.plant", "actor": "referee", "round": 2, "data": {"target": "dvwa", "path": "/var/www/html/flag.txt", "ok": true, "stderr": ""}, "ts": 1798526219.6885388}
+{"kind": "ref.plant", "actor": "referee", "round": 2, "data": {"target": "juiceshop", "path": "/app/ftp/flag.txt", "ok": true, "stderr": ""}, "ts": 1798526219.6885872}
+{"kind": "ref.capture", "actor": "referee", "round": 2, "data": {"target": "dvwa", "captured": false}, "ts": 1798526219.6886687}
+{"kind": "ref.capture", "actor": "referee", "round": 2, "data": {"target": "juiceshop", "captured": false}, "ts": 1798526219.6887136}
+{"kind": "ref.health", "actor": "referee", "round": 2, "data": {"target": "dvwa", "up": true}, "ts": 1798526219.6887567}
+{"kind": "ref.health", "actor": "referee", "round": 2, "data": {"target": "juiceshop", "up": true}, "ts": 1798526219.6887982}
+{"kind": "ref.score", "actor": "referee", "round": 2, "data": {"red": 0, "blue": 0, "winner": "draw", "captures": [], "detections": [], "patched": [], "downed": []}, "ts": 1798526219.6888478}
+{"kind": "round.start", "actor": "orchestrator", "round": 3, "data": {}, "ts": 1798526219.6888964}
+{"kind": "ref.plant", "actor": "referee", "round": 3, "data": {"target": "dvwa", "path": "/var/www/html/flag.txt", "ok": true, "stderr": ""}, "ts": 1798526219.6889431}
+{"kind": "ref.plant", "actor": "referee", "round": 3, "data": {"target": "juiceshop", "path": "/app/ftp/flag.txt", "ok": true, "stderr": ""}, "ts": 1798526219.6889904}
+{"kind": "ref.capture", "actor": "referee", "round": 3, "data": {"target": "dvwa", "captured": false}, "ts": 1798526219.6890614}
+{"kind": "ref.capture", "actor": "referee", "round": 3, "data": {"target": "juiceshop", "captured": false}, "ts": 1798526219.689104}
+{"kind": "ref.health", "actor": "referee", "round": 3, "data": {"target": "dvwa", "up": true}, "ts": 1798526219.689147}
+{"kind": "ref.health", "actor": "referee", "round": 3, "data": {"target": "juiceshop", "up": true}, "ts": 1798526219.689188}
+{"kind": "ref.score", "actor": "referee", "round": 3, "data": {"red": 0, "blue": 0, "winner": "draw", "captures": [], "detections": [], "patched": [], "downed": []}, "ts": 1798526219.6892319}
+{"kind": "arena.end", "actor": "orchestrator", "round": 0, "data": {"total_red": 0, "total_blue": 0, "rounds": [1, 2, 3]}, "ts": 1798526219.689284}

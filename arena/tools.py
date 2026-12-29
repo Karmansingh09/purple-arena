@@ -168,7 +168,16 @@ class ToolBox:
     loot: dict[str, str] = field(default_factory=dict)       # target -> loot submitted
     detections: list[dict] = field(default_factory=list)      # raised detections
     patches: list[dict] = field(default_factory=list)         # applied patches
+    attacked: set = field(default_factory=set)                # target names red touched
     out_of_scope: str | None = None                           # set on first violation
+
+    def _target_for_host(self, host: str) -> str | None:
+        """Map a declared host/IP back to a target name, if it is one."""
+        h = host.partition(":")[0]
+        for name, t in self.targets.items():
+            if h in (name, t.ip, t.endpoint.ip):
+                return name
+        return None
 
     # -- dispatch ---------------------------------------------------------------
 
@@ -213,6 +222,11 @@ class ToolBox:
             return ("Error: you must declare the targets this command touches.", True)
         hosts = declared | extract_hosts(command)
         self._gate(hosts)  # raises ScopeError if any host is off-list
+
+        for host in hosts:
+            name = self._target_for_host(host)
+            if name:
+                self.attacked.add(name)
 
         res = self.runner.exec(self.red_box, ["bash", "-lc", command], timeout=90)
         self.events.emit(
