@@ -9,7 +9,8 @@ full replay.
 
 ![Purple Arena demo](assets/demo.gif)
 
-**▶ Watch an interactive replay:** https://karmansingh09.github.io/purple-arena/
+Watch the fight stream live in your terminal, or replay any past round with
+`arena replay <run>`.
 
 It is a *purple* range: the point is to watch attack and defense co-evolve round over
 round. Easy holes close, and both sides are forced to get more creative.

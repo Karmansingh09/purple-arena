@@ -31,16 +31,23 @@ class Event:
 class EventLog:
     """Append-only JSONL event sink for one run."""
 
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, on_emit=None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._events: list[Event] = []
+        # optional callback(Event) fired after each emit — used for live console output
+        self.on_emit = on_emit
 
     def emit(self, kind: str, actor: str, round: int, **data: Any) -> Event:
         ev = Event(kind=kind, actor=actor, round=round, data=data)
         self._events.append(ev)
         with open(self.path, "a") as fh:
             fh.write(ev.to_json() + "\n")
+        if self.on_emit is not None:
+            try:
+                self.on_emit(ev)
+            except Exception:  # never let display break a run
+                pass
         return ev
 
     @property

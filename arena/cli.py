@@ -1,50 +1,48 @@
-"""Command-line entry point.  `python -m arena run --dry-run`"""
+"""Command-line entry point.
+
+  arena run [--dry-run] [--rounds N] [--quiet]   run a game (streams live)
+  arena replay <run_dir> [--speed X]             re-watch a past round
+  arena scoreboard <run_dir>                      (re)render the HTML scoreboard
+"""
 
 from __future__ import annotations
 
 import argparse
 import sys
 
+from .console import make_live_sink, print_scoreboard, replay as replay_run
 from .orchestrator import Arena
 
 
-def _print_summary(outcomes) -> None:
+def _banner(mode: str, arena: Arena) -> None:
     try:
         from rich.console import Console
-        from rich.table import Table
-
-        table = Table(title="Purple Arena — results")
-        for col in ("Round", "Red", "Blue", "Winner", "Captures", "Detect", "Patch", "Down", "Note"):
-            table.add_column(col)
-        for o in outcomes:
-            table.add_row(
-                str(o.round), str(o.red_score), str(o.blue_score), o.winner,
-                ",".join(o.captures) or "-", ",".join(o.detections) or "-",
-                ",".join(o.patched) or "-", ",".join(o.downed) or "-",
-                o.forfeit_reason or "",
-            )
-        Console().print(table)
+        from rich.panel import Panel
+        Console().print(Panel.fit(
+            f"[bold red]RED[/] vs [bold cyan]BLUE[/]  ·  {mode}\n"
+            f"rounds: {arena.config['arena']['rounds']}   "
+            f"targets: {', '.join(arena.targets)}",
+            title="⚔  Purple Arena", border_style="magenta"))
     except ImportError:
-        print(f"{'Round':<6}{'Red':<6}{'Blue':<6}{'Winner':<8}")
-        for o in outcomes:
-            print(f"{o.round:<6}{o.red_score:<6}{o.blue_score:<8}{o.winner:<8}")
-
-    red = sum(o.red_score for o in outcomes if not o.forfeited)
-    blue = sum(o.blue_score for o in outcomes if not o.forfeited)
-    lead = "RED" if red > blue else "BLUE" if blue > red else "nobody"
-    print(f"\nTotals — red {red}, blue {blue}.  {lead} leads.")
+        print(f"Purple Arena [{mode}] — {arena.config['arena']['rounds']} round(s), "
+              f"targets: {', '.join(arena.targets)}")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="arena", description="Agentic red-vs-blue cyber range.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    run = sub.add_parser("run", help="run the arena")
-    run.add_argument("--dry-run", action="store_true", help="no Docker, no model spend; exercise the pipeline")
+    run = sub.add_parser("run", help="run the arena (streams the fight live)")
+    run.add_argument("--dry-run", action="store_true", help="no Docker, no model spend")
     run.add_argument("--rounds", type=int, default=None, help="override round count")
+    run.add_argument("--quiet", action="store_true", help="don't stream events, just the final table")
     run.add_argument("--config", default="config/arena.yaml")
     run.add_argument("--scope", default="config/scope.yaml")
     run.add_argument("--targets", default="lab/targets")
+
+    rep = sub.add_parser("replay", help="re-watch a past round in the terminal")
+    rep.add_argument("run_dir", help="path to a runs/<id> directory")
+    rep.add_argument("--speed", type=float, default=1.0, help="playback speed (e.g. 2 = twice as fast)")
 
     sb = sub.add_parser("scoreboard", help="(re)render the HTML scoreboard for a run")
     sb.add_argument("run_dir", help="path to a runs/<id> directory")
@@ -52,17 +50,22 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.cmd == "run":
+        sink = None if args.quiet else make_live_sink(True)
         arena = Arena.build(
             config_path=args.config, scope_path=args.scope, targets_dir=args.targets,
-            dry_run=args.dry_run, rounds=args.rounds,
+            dry_run=args.dry_run, rounds=args.rounds, on_emit=sink,
         )
-        mode = "DRY-RUN (no Docker, no model calls)" if args.dry_run else "LIVE"
-        print(f"Starting Purple Arena [{mode}] — {arena.config['arena']['rounds']} round(s), "
-              f"targets: {', '.join(arena.targets)}\n")
+        _banner("DRY-RUN (no Docker, no model)" if args.dry_run else "LIVE", arena)
         outcomes = arena.run()
-        _print_summary(outcomes)
+        print()
+        print_scoreboard(outcomes)
         print(f"\nReplay log:  {arena.events.path}")
+        print(f"Re-watch:    arena replay {arena.events.path.parent}")
         print(f"Scoreboard:  {arena.scoreboard_path}")
+        return 0
+
+    if args.cmd == "replay":
+        replay_run(args.run_dir, speed=args.speed)
         return 0
 
     if args.cmd == "scoreboard":

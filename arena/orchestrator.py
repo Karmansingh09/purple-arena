@@ -62,6 +62,7 @@ class Arena:
         dry_run: bool = False,
         rounds: int | None = None,
         run_id: str | None = None,
+        on_emit=None,
     ) -> "Arena":
         config = yaml.safe_load(Path(config_path).read_text())
         if rounds is not None:
@@ -72,7 +73,7 @@ class Arena:
 
         run_id = run_id or time.strftime("%Y%m%d-%H%M%S")
         runs_dir = config.get("paths", {}).get("runs_dir", "runs")
-        events = EventLog(Path(runs_dir) / run_id / "events.jsonl")
+        events = EventLog(Path(runs_dir) / run_id / "events.jsonl", on_emit=on_emit)
 
         runner: Runner = _dry_runner() if dry_run else DockerRunner()
         referee = Referee(config=config, targets=targets, runner=runner, events=events)
