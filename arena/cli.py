@@ -46,6 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--scope", default="config/scope.yaml")
     run.add_argument("--targets", default="lab/targets")
 
+    sb = sub.add_parser("scoreboard", help="(re)render the HTML scoreboard for a run")
+    sb.add_argument("run_dir", help="path to a runs/<id> directory")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "run":
@@ -58,7 +61,14 @@ def main(argv: list[str] | None = None) -> int:
               f"targets: {', '.join(arena.targets)}\n")
         outcomes = arena.run()
         _print_summary(outcomes)
-        print(f"\nReplay log: {arena.events.path}")
+        print(f"\nReplay log:  {arena.events.path}")
+        print(f"Scoreboard:  {arena.scoreboard_path}")
+        return 0
+
+    if args.cmd == "scoreboard":
+        from .scoreboard import render
+        out = render(args.run_dir)
+        print(f"Scoreboard written: {out}")
         return 0
     return 1
 

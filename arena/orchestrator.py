@@ -49,6 +49,7 @@ class Arena:
     referee: Referee
     dry_run: bool = False
     outcomes: list[RoundOutcome] = field(default_factory=list)
+    scoreboard_path: Path | None = None
 
     # -- construction -----------------------------------------------------------
 
@@ -178,4 +179,6 @@ class Arena:
             total_red=total_red, total_blue=total_blue,
             rounds=[o.round for o in self.outcomes],
         )
+        from .scoreboard import render
+        self.scoreboard_path = render(self.events.path.parent)
         return self.outcomes
