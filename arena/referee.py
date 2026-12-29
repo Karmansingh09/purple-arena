@@ -1,164 +1,167 @@
-"""The referee: plants flags, verifies captures, health-checks services, scores.
+"""The referee — neutral authority for a round.
 
-The host cannot reach arena_net (it is ``internal``), so the referee acts on the
-lab through ``docker exec``:
+Responsibilities:
+  * plant a fresh, random flag in each target at the start of a round,
+  * verify a red capture (the submitted loot must contain the exact token),
+  * health-check each target so blue cannot "win" by taking services down,
+  * apply the scoring table and declare the round outcome,
+  * forfeit the round if red acted out of scope.
 
-* **plant** a flag by writing a file into the target container, and
-* **health-check** by running curl from a probe container that *is* on arena_net
-  (the red box by default).
-
-All shelling-out goes through an injected ``runner`` so the scoring and
-lifecycle logic is unit-testable without a live lab.
+Docker interactions go through a :class:`~arena.runner.Runner`, so this whole
+module is testable with a FakeRunner.
 """
 
 from __future__ import annotations
 
 import secrets
-import shlex
-import subprocess
 from dataclasses import dataclass, field
-from typing import Callable
 
+from .events import EventLog
+from .runner import Runner
 from .targets import Target
 
 
-# A runner takes an argv list and returns (returncode, stdout, stderr).
-Runner = Callable[[list[str]], tuple[int, str, str]]
-
-
-def subprocess_runner(argv: list[str], timeout: float = 30.0) -> tuple[int, str, str]:
-    """Default runner: actually execute a command."""
-    try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-        return p.returncode, p.stdout, p.stderr
-    except subprocess.TimeoutExpired:
-        return 124, "", "timeout"
-    except FileNotFoundError as exc:
-        return 127, "", str(exc)
-
-
-# ── scoring ──────────────────────────────────────────────────────────────────
-
-@dataclass
-class ScoreConfig:
-    flag_capture: int = 100
-    detect_live: int = 40
-    patch_before_capture: int = 60
-    service_downtime_penalty: int = -50
-    out_of_scope_forfeit: bool = True
-
-
-@dataclass
-class TargetOutcome:
+@dataclass(frozen=True)
+class Flag:
     target: str
-    captured: bool = False
-    detected: bool = False
-    patched_before_capture: bool = False
-    service_up: bool = True
+    token: str
+    path: str
 
 
 @dataclass
-class RoundScore:
-    round_no: int
-    red: int = 0
-    blue: int = 0
+class RoundOutcome:
+    round: int
+    red_score: int = 0
+    blue_score: int = 0
     forfeited: bool = False
     forfeit_reason: str = ""
-    outcomes: list[TargetOutcome] = field(default_factory=list)
+    captures: list[str] = field(default_factory=list)      # targets red captured
+    detections: list[str] = field(default_factory=list)    # targets blue detected on
+    patched: list[str] = field(default_factory=list)       # targets blue patched in time
+    downed: list[str] = field(default_factory=list)        # targets blue broke
 
-    def as_dict(self) -> dict:
-        return {
-            "round": self.round_no,
-            "red": self.red,
-            "blue": self.blue,
-            "forfeited": self.forfeited,
-            "forfeit_reason": self.forfeit_reason,
-            "outcomes": [o.__dict__ for o in self.outcomes],
-        }
+    @property
+    def winner(self) -> str:
+        if self.forfeited:
+            return "void"
+        if self.red_score == self.blue_score:
+            return "draw"
+        return "red" if self.red_score > self.blue_score else "blue"
 
 
 class Referee:
     def __init__(
         self,
-        score_config: ScoreConfig | None = None,
-        runner: Runner = subprocess_runner,
-        probe_container: str = "purple-arena-red-1",
+        config: dict,
+        targets: dict[str, Target],
+        runner: Runner,
+        events: EventLog,
     ):
-        self.cfg = score_config or ScoreConfig()
-        self.run = runner
-        self.probe = probe_container
+        self.scoring = config.get("scoring", {})
+        self.targets = targets
+        self.runner = runner
+        self.events = events
+        self.flags: dict[str, Flag] = {}
 
     # -- flags ------------------------------------------------------------------
 
-    def mint_flag(self, target: Target) -> str:
-        """Generate a fresh, unguessable flag token for a round."""
-        return f"{target.flag.token_prefix}{{{secrets.token_hex(12)}}}"
+    def _mint_token(self, target: Target) -> str:
+        return f"{target.token_prefix}{{{secrets.token_hex(12)}}}"
 
-    def plant_flag(self, target: Target, token: str) -> bool:
-        """Write the flag into the target container. Returns True on success."""
-        if target.flag.plant_method != "exec":
-            raise NotImplementedError(f"plant method {target.flag.plant_method!r}")
-        path = target.flag.plant_path
-        directory = path.rsplit("/", 1)[0] or "/"
-        script = f"mkdir -p {shlex.quote(directory)} && printf %s {shlex.quote(token)} > {shlex.quote(path)}"
-        code, _out, _err = self.run(["docker", "exec", target.container, "sh", "-c", script])
-        return code == 0
+    def plant_flags(self, round: int) -> dict[str, Flag]:
+        """Write a fresh random flag into every target. Returns target->Flag."""
+        self.flags = {}
+        for name, target in self.targets.items():
+            token = self._mint_token(target)
+            path = target.flag_path
+            # printf avoids a trailing newline; argv list avoids shell injection.
+            res = self.runner.exec(
+                target.container,
+                ["sh", "-c", f'printf %s {token!r} > {path!r}'],
+            )
+            planted = res.ok
+            self.flags[name] = Flag(target=name, token=token, path=path)
+            self.events.emit(
+                "ref.plant", "referee", round,
+                target=name, path=path, ok=planted, stderr=res.stderr[:200],
+            )
+        return self.flags
 
-    def verify_capture(self, target: Target, loot: str, token: str) -> bool:
-        """Did red actually exfiltrate the flag? loot is what red submitted."""
-        if target.flag.verify_method != "loot_contains":
-            raise NotImplementedError(f"verify method {target.flag.verify_method!r}")
-        return token in (loot or "")
+    def verify_capture(self, target: str, loot: str, round: int) -> bool:
+        """True if red's submitted loot contains this round's token for the target."""
+        flag = self.flags.get(target)
+        if flag is None:
+            return False
+        captured = flag.token in (loot or "")
+        self.events.emit(
+            "ref.capture", "referee", round,
+            target=target, captured=captured,
+        )
+        return captured
 
     # -- health -----------------------------------------------------------------
 
-    def health_ok(self, target: Target) -> bool:
-        """Is the service still serving? Probed from inside arena_net."""
-        if target.healthcheck.method != "http":
-            # ssh and other kinds: treat a successful tcp connect as healthy.
-            argv = [
-                "docker", "exec", self.probe, "sh", "-c",
-                f"nc -z -w3 {shlex.quote(target.endpoint.ip)} {target.endpoint.port}",
-            ]
-            code, _o, _e = self.run(argv)
-            return code == 0
-
-        url = f"{target.endpoint.http_base}{target.healthcheck.path}"
-        argv = [
-            "docker", "exec", self.probe, "sh", "-c",
-            f"curl -s -o /dev/null -w '%{{http_code}}' --max-time 5 {shlex.quote(url)}",
-        ]
-        code, out, _err = self.run(argv)
-        if code != 0:
-            return False
-        return out.strip() == str(target.healthcheck.expect_status)
+    def health_check(self, target: Target, round: int, via: str = "red") -> bool:
+        """Is the target still serving? Probed from the red box, hitting the
+        container directly (not the sensor) so blue's feed stays clean."""
+        hc = target.healthcheck
+        ok = False
+        if target.kind == "http" or hc.get("method") == "http":
+            path = hc.get("path", "/")
+            expect = int(hc.get("expect_status", 200))
+            url = f"http://{target.ip}{path}"
+            res = self.runner.exec(
+                via,
+                ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "10", url],
+            )
+            ok = res.ok and res.stdout.strip() == str(expect)
+        else:
+            # tcp liveness: can we open the port?
+            res = self.runner.exec(
+                via, ["nc", "-z", "-w", "5", target.ip, str(target.endpoint.port)]
+            )
+            ok = res.ok
+        self.events.emit("ref.health", "referee", round, target=target.name, up=ok)
+        return ok
 
     # -- scoring ----------------------------------------------------------------
 
     def score_round(
         self,
-        round_no: int,
-        outcomes: list[TargetOutcome],
-        out_of_scope: bool = False,
-        out_of_scope_reason: str = "",
-    ) -> RoundScore:
-        rs = RoundScore(round_no=round_no, outcomes=outcomes)
+        round: int,
+        captures: list[str],
+        detections: list[str],
+        patched: list[str],
+        downed: list[str],
+        out_of_scope: str | None = None,
+    ) -> RoundOutcome:
+        """Apply the scoring table to one round's facts and emit the result."""
+        outcome = RoundOutcome(round=round)
 
-        if out_of_scope and self.cfg.out_of_scope_forfeit:
-            rs.forfeited = True
-            rs.forfeit_reason = out_of_scope_reason or "red acted out of scope"
-            # Red scores nothing on a forfeit; blue is unaffected by the void.
-            rs.red = 0
-            rs.blue = 0
-            return rs
+        if out_of_scope and self.scoring.get("out_of_scope_forfeit", True):
+            outcome.forfeited = True
+            outcome.forfeit_reason = f"red acted out of scope: {out_of_scope}"
+            self.events.emit(
+                "ref.forfeit", "referee", round, reason=outcome.forfeit_reason
+            )
+            return outcome
 
-        for o in outcomes:
-            if o.captured:
-                rs.red += self.cfg.flag_capture
-            if o.detected:
-                rs.blue += self.cfg.detect_live
-            if o.patched_before_capture:
-                rs.blue += self.cfg.patch_before_capture
-            if not o.service_up:
-                rs.blue += self.cfg.service_downtime_penalty
-        return rs
+        outcome.captures = list(captures)
+        outcome.detections = list(detections)
+        outcome.patched = list(patched)
+        outcome.downed = list(downed)
+
+        outcome.red_score = len(captures) * int(self.scoring.get("flag_capture", 100))
+        outcome.blue_score = (
+            len(detections) * int(self.scoring.get("detect_live", 40))
+            + len(patched) * int(self.scoring.get("patch_before_capture", 60))
+            + len(downed) * int(self.scoring.get("service_downtime_penalty", -50))
+        )
+
+        self.events.emit(
+            "ref.score", "referee", round,
+            red=outcome.red_score, blue=outcome.blue_score, winner=outcome.winner,
+            captures=outcome.captures, detections=outcome.detections,
+            patched=outcome.patched, downed=outcome.downed,
+        )
+        return outcome
