@@ -29,6 +29,11 @@ class Runner:
     def exec(self, container: str, argv: list[str], timeout: int = 60) -> ExecResult:
         raise NotImplementedError
 
+    def copy_to(self, container: str, local_path: str, dest_path: str, timeout: int = 60) -> ExecResult:
+        """Copy a host file into a container. Shell-free, so it works on
+        distroless targets (Juice Shop has no shell)."""
+        raise NotImplementedError
+
 
 class DockerRunner(Runner):
     """Run argv inside a container with ``docker exec`` (no shell injection: argv list)."""
@@ -43,10 +48,16 @@ class DockerRunner(Runner):
     def exec(self, container: str, argv: list[str], timeout: int = 60) -> ExecResult:
         name = self._resolve(container)
         cmd = ["docker", "exec", name, *argv]
+        return self._run(cmd, timeout)
+
+    def copy_to(self, container: str, local_path: str, dest_path: str, timeout: int = 60) -> ExecResult:
+        name = self._resolve(container)
+        cmd = ["docker", "cp", local_path, f"{name}:{dest_path}"]
+        return self._run(cmd, timeout)
+
+    def _run(self, cmd: list[str], timeout: int) -> ExecResult:
         try:
-            proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout
-            )
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
             return ExecResult(proc.returncode, proc.stdout, proc.stderr)
         except subprocess.TimeoutExpired:
             return ExecResult(124, "", f"timeout after {timeout}s: {shlex.join(cmd)}")
@@ -66,3 +77,7 @@ class FakeRunner(Runner):
         self.calls.append((container, argv))
         key = argv[0] if argv else ""
         return self.results.get(key, self.default)
+
+    def copy_to(self, container: str, local_path: str, dest_path: str, timeout: int = 60) -> ExecResult:
+        self.calls.append((container, ["__copy__", local_path, dest_path]))
+        return self.results.get("__copy__", self.default)

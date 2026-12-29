@@ -4,7 +4,7 @@ from arena.events import EventLog
 from arena.runner import ExecResult, FakeRunner
 from arena.scope import Scope
 from arena.targets import Endpoint, Target
-from arena.tools import ToolBox, extract_hosts
+from arena.tools import ToolBox, extract_hosts, split_host_port
 
 
 def make_scope():
@@ -31,6 +31,27 @@ def make_box(tmp_path, runner=None):
         events=EventLog(tmp_path / "ev.jsonl"),
         targets=targets,
     )
+
+
+def test_split_host_port_forms():
+    assert split_host_port("172.30.0.20") == ("172.30.0.20", None)
+    assert split_host_port("172.30.0.20:3000") == ("172.30.0.20", 3000)
+    assert split_host_port("http://172.30.0.20:3000/x") == ("172.30.0.20", 3000)
+    assert split_host_port("https://juiceshop/path") == ("juiceshop", None)
+
+
+def test_red_run_url_form_target_is_allowed(tmp_path):
+    # the exact shape that voided the first live round
+    from arena.runner import ExecResult, FakeRunner
+    runner = FakeRunner(results={"bash": ExecResult(0, "<html>", "")})
+    box = make_box(tmp_path, runner)
+    content, is_error = box.run_tool("red", "run", {
+        "command": "curl http://172.30.0.20:3000/ftp/flag.txt%2500.md",
+        "targets": ["http://172.30.0.20:3000"],
+    })
+    assert not is_error, content
+    assert box.out_of_scope is None
+    assert "juiceshop" in box.attacked
 
 
 def test_extract_hosts_from_command():

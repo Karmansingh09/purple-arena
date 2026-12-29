@@ -13,7 +13,9 @@ module is testable with a FakeRunner.
 
 from __future__ import annotations
 
+import os
 import secrets
+import tempfile
 from dataclasses import dataclass, field
 
 from .events import EventLog
@@ -74,11 +76,18 @@ class Referee:
         for name, target in self.targets.items():
             token = self._mint_token(target)
             path = target.flag_path
-            # printf avoids a trailing newline; argv list avoids shell injection.
-            res = self.runner.exec(
-                target.container,
-                ["sh", "-c", f'printf %s {token!r} > {path!r}'],
-            )
+            # Write the token to a host temp file and docker-cp it in. This is
+            # shell-free, so it works on distroless targets (Juice Shop has no sh).
+            tmp = tempfile.NamedTemporaryFile("w", delete=False)
+            try:
+                tmp.write(token)
+                tmp.close()
+                res = self.runner.copy_to(target.container, tmp.name, path)
+            finally:
+                try:
+                    os.unlink(tmp.name)
+                except OSError:
+                    pass
             planted = res.ok
             self.flags[name] = Flag(target=name, token=token, path=path)
             self.events.emit(

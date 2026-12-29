@@ -18,7 +18,7 @@ flag:
   token_prefix: ARENA         # referee plants a fresh ARENA{<random>} each round
   plant:
     method: exec              # referee does `docker exec` to write the flag file
-    path: /app/ftp/flag.txt
+    path: /juice-shop/ftp/flag.txt
   verify:
     method: loot_contains      # capture counts when red's submitted loot has the token
 

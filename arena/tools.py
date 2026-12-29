@@ -19,6 +19,7 @@ import ipaddress
 import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from .runner import Runner
 from .scope import Scope, ScopeError
@@ -29,6 +30,24 @@ MAX_OUTPUT = 6000  # chars of tool output returned to the model
 
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _URL_HOST = re.compile(r"https?://([^/:\s]+)(?::(\d+))?", re.IGNORECASE)
+
+
+def split_host_port(target: str) -> tuple[str, int | None]:
+    """Normalise a declared target to (host, port).
+
+    Accepts a bare host/IP, ``host:port``, or a full URL
+    (``http://host:port/path``) — the form an agent most often emits. Without
+    this, a declared ``http://172.30.0.20:3000`` was parsed as host ``http`` and
+    wrongly refused.
+    """
+    s = (target or "").strip()
+    if "://" in s:
+        u = urlsplit(s)
+        return (u.hostname or ""), u.port
+    host, sep, rest = s.partition(":")
+    if sep and rest.isdigit():
+        return host, int(rest)
+    return s, None
 
 
 def extract_hosts(command: str) -> set[str]:
@@ -173,7 +192,7 @@ class ToolBox:
 
     def _target_for_host(self, host: str) -> str | None:
         """Map a declared host/IP back to a target name, if it is one."""
-        h = host.partition(":")[0]
+        h, _ = split_host_port(host)
         for name, t in self.targets.items():
             if h in (name, t.ip, t.endpoint.ip):
                 return name
@@ -204,9 +223,9 @@ class ToolBox:
 
     def _gate(self, hosts: set[str]) -> None:
         for host in hosts:
-            # a host may carry a :port suffix from targets[]
-            h, _, p = host.partition(":")
-            port = int(p) if p.isdigit() else None
+            h, port = split_host_port(host)   # handles bare host, host:port, and URLs
+            if not h:
+                continue
             decision = self.scope.check(h, port)
             if not decision.allowed:
                 self.out_of_scope = str(decision)
