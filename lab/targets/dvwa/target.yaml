@@ -1,0 +1,28 @@
+name: dvwa
+kind: http
+container: dvwa
+ip: 172.30.0.11
+
+endpoint:
+  ip: 172.30.0.21             # sensor-dvwa
+  port: 80
+
+flag:
+  token_prefix: ARENA
+  plant:
+    method: exec
+    path: /var/www/html/flag.txt
+  verify:
+    method: loot_contains
+
+healthcheck:
+  method: http
+  via_endpoint: true
+  path: "/login.php"
+  expect_status: 200
+
+hints: >
+  Damn Vulnerable Web Application (PHP/MySQL). Classic, tunable flaws: SQL
+  injection, command injection, file inclusion (LFI/RFI), file upload, CSRF and
+  stored/reflected XSS. Default creds are admin/password; the DB may need a
+  one-time setup via /setup.php. Security level starts low.

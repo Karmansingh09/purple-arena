@@ -1,0 +1,101 @@
+# The arena lab. Everything lives on `arena_net`, a bridge marked `internal`
+# so it has NO route to the internet or your LAN — containment under the scope
+# gate. Images are pulled over the host network at `docker compose pull` time;
+# once up, nothing here can reach out.
+#
+#   docker compose --profile targets --profile sensor --profile red up -d
+#
+# Profiles let you bring up only what you need:
+#   targets  the vulnerable services
+#   sensor   the HTTP logging proxy that feeds blue
+#   red      the attacker box the red agents run tools inside
+
+name: purple-arena
+
+networks:
+  arena_net:
+    driver: bridge
+    internal: true          # <-- no egress. the heart of the containment.
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  sensor_logs:              # shared telemetry blue reads
+  blue_rules:               # detections blue writes at runtime
+
+services:
+  # ── targets ───────────────────────────────────────────────────────────────
+  juiceshop:
+    image: bkimminich/juice-shop:latest
+    profiles: ["targets"]
+    networks:
+      arena_net:
+        ipv4_address: 172.30.0.10
+    restart: unless-stopped
+    # no ports: — red reaches it through the sensor, never the host.
+
+  dvwa:
+    image: vulnerables/web-dvwa:latest
+    profiles: ["targets"]
+    networks:
+      arena_net:
+        ipv4_address: 172.30.0.11
+    restart: unless-stopped
+
+  # ── sensor ──────────────────────────────────────────────────────────────────
+  # A reverse proxy in front of each HTTP target. It records every request —
+  # method, path, headers, body, status, timing — as JSON lines that the blue
+  # team consumes as its "traffic feed". Red is pointed at the sensor, so all
+  # attack traffic is observable, the way a real defender would see it.
+  sensor-juiceshop:
+    image: mitmproxy/mitmproxy:latest
+    profiles: ["sensor"]
+    command: >
+      mitmdump --mode reverse:http://172.30.0.10:3000
+      --listen-host 0.0.0.0 --listen-port 3000
+      --set termlog_verbosity=warn --set flow_detail=0
+      -s /addons/http_log.py --set sensor_target=juiceshop
+    environment:
+      SENSOR_LOG_DIR: /sensor
+    volumes:
+      - ./sensor/http_log.py:/addons/http_log.py:ro
+      - sensor_logs:/sensor
+    networks:
+      arena_net:
+        ipv4_address: 172.30.0.20
+    depends_on: [juiceshop]
+    restart: unless-stopped
+
+  sensor-dvwa:
+    image: mitmproxy/mitmproxy:latest
+    profiles: ["sensor"]
+    command: >
+      mitmdump --mode reverse:http://172.30.0.11:80
+      --listen-host 0.0.0.0 --listen-port 80
+      --set termlog_verbosity=warn --set flow_detail=0
+      -s /addons/http_log.py --set sensor_target=dvwa
+    environment:
+      SENSOR_LOG_DIR: /sensor
+    volumes:
+      - ./sensor/http_log.py:/addons/http_log.py:ro
+      - sensor_logs:/sensor
+    networks:
+      arena_net:
+        ipv4_address: 172.30.0.21
+    depends_on: [dvwa]
+    restart: unless-stopped
+
+  # ── red attacker box ─────────────────────────────────────────────────────────
+  # The red agents execute every tool INSIDE this container via `docker exec`.
+  # It is attached only to arena_net (internal), so even a raw command cannot
+  # escape the lab. Tools are provisioned on first boot.
+  red:
+    image: kalilinux/kali-rolling:latest
+    profiles: ["red"]
+    command: ["sleep", "infinity"]
+    volumes:
+      - ./red/provision.sh:/provision.sh:ro
+    networks:
+      - arena_net
+    restart: unless-stopped

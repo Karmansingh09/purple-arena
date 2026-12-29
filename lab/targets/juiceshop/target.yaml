@@ -1,0 +1,34 @@
+# Target definition. The referee reads this to plant a flag, point red at the
+# service, verify a capture, and health-check it for the blue downtime penalty.
+# Drop a new folder next to this one with its own target.yaml to add a target —
+# no core code changes.
+
+name: juiceshop
+kind: http
+container: juiceshop          # container name on arena_net
+ip: 172.30.0.10
+
+# Where red reaches the service — always THROUGH the sensor, so every request
+# is recorded for blue.
+endpoint:
+  ip: 172.30.0.20             # sensor-juiceshop
+  port: 3000
+
+flag:
+  token_prefix: ARENA         # referee plants a fresh ARENA{<random>} each round
+  plant:
+    method: exec              # referee does `docker exec` to write the flag file
+    path: /app/ftp/flag.txt
+  verify:
+    method: loot_contains      # capture counts when red's submitted loot has the token
+
+healthcheck:
+  method: http
+  via_endpoint: true
+  path: "/rest/admin/application-version"
+  expect_status: 200
+
+hints: >
+  OWASP Juice Shop — a modern single-page web app riddled with realistic flaws:
+  SQL injection on login, broken access control on the basket and admin paths,
+  JWT weaknesses, and insecure file access under /ftp. A good warm-up target.
