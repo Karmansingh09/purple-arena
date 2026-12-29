@@ -11,14 +11,18 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # Hosts red is allowed to touch. Each entry is a hostname or IP, plus optional
-# port restrictions. Hostnames resolve against the lab's docker network.
+# port restrictions. Red reaches HTTP targets THROUGH their sensor, so the
+# sensor endpoints it actually connects to are what must be allowed; the target
+# container names are listed too for direct, non-HTTP targets.
 allow:
+  - host: "172.30.0.20"        # sensor-juiceshop (proxies juiceshop)
+    ports: [3000]
+  - host: "172.30.0.21"        # sensor-dvwa (proxies dvwa)
+    ports: [80]
   - host: "juiceshop"          # container name on the lab network
     ports: [3000]
   - host: "dvwa"
     ports: [80]
-  - host: "vuln-api"
-    ports: [8080]
   - host: "weak-ssh"
     ports: [22]
 
