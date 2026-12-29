@@ -37,3 +37,6 @@ runtargets-juiceshop/
 # local, user-specific app targets (not part of the public framework)
 lab/docker-compose.*.yml
 lab/targets-*/
+
+# personal usage notes — local only, never publish
+USAGE.md
