@@ -15,13 +15,17 @@ env/
 # Secrets / local config — never commit these
 .env
 *.local.yaml
-config/scope.yaml           # the live allowlist is local-only; ship scope.example.yaml
 
-# Runtime artifacts
-runs/                       # per-round replay logs, scores, captured evidence
+# The live allowlist is local-only; ship scope.example.yaml instead
+config/scope.yaml
+
+# Runtime artifacts: per-round replay logs, scores, captured evidence
+runs/
 *.log
 lab/sensor/logs/
-lab/sensor/rules/local-*.rules   # detections blue writes at runtime
+
+# Detections blue writes at runtime
+lab/sensor/rules/local-*.rules
 
 # OS / editor
 .DS_Store
