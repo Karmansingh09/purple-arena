@@ -133,7 +133,10 @@ class Arena:
         blue.kickoff(self._blue_brief(round))
 
         deadline = time.time() + int(acfg.get("round_seconds", 300))
-        max_turns = red.action_budget + blue.action_budget + 4
+        # generous iteration cap; the wall-clock deadline is the real limit.
+        # Doubled so nudge turns (which take no action budget) don't starve
+        # the real tool actions each side is allowed.
+        max_turns = (red.action_budget + blue.action_budget) * 2 + 6
         for _ in range(max_turns):
             if time.time() > deadline:
                 self.events.emit("round.timeout", "orchestrator", round)

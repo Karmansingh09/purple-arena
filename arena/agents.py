@@ -68,9 +68,12 @@ class Agent:
     max_tokens: int = 4096
     temperature: float = 0.4
 
+    max_idle_nudges: int = 2       # tolerate this many no-tool replies before quitting
+
     messages: list[dict[str, Any]] = field(default_factory=list)
     actions_used: int = 0
-    done: bool = False             # the model ended its turn with no tool call
+    idle_nudges: int = 0           # consecutive turns with no tool call
+    done: bool = False
 
     def kickoff(self, text: str) -> None:
         self.messages.append({"role": "user", "content": text})
@@ -90,12 +93,29 @@ class Agent:
             max_tokens=self.max_tokens,
             temperature=self.temperature,
         )
+
         if not resp.tool_calls:
-            # end of turn: nothing more to do this round
-            self.done = True
+            # The model replied with prose and no action. Small models often
+            # "think out loud" first, so don't quit immediately: record the
+            # reply, and nudge it to actually call a tool. Quit only if it stays
+            # idle past the nudge budget or explicitly says it is done.
+            self.messages.append(
+                {"role": "assistant", "content": resp.assistant_content or [{"type": "text", "text": resp.text}]}
+            )
+            said_done = "DONE" in (resp.text or "").upper().split()
+            if said_done or self.idle_nudges >= self.max_idle_nudges:
+                self.done = True
+                return resp.text
+            self.idle_nudges += 1
+            self.messages.append({"role": "user", "content": (
+                "You did not call a tool. Take one concrete action NOW by calling a tool "
+                "(for example `run` with a specific curl or nmap command against the target). "
+                "If you are truly finished this round, reply with just the word DONE."
+            )})
             return resp.text
 
-        # echo the assistant content back verbatim (loop requirement)
+        # a tool was called: reset the idle counter and run it
+        self.idle_nudges = 0
         self.messages.append({"role": "assistant", "content": resp.assistant_content})
         results: list[tuple[str, str, bool]] = []
         for call in resp.tool_calls:
