@@ -114,7 +114,7 @@ with `--rounds 1` and one target.
 
 ## Author
 
-Created by **[Karmansingh09](https://github.com/Karmansingh09)**.
+Created by **Karman Singh** ([Karmansingh09](https://github.com/Karmansingh09)).
 
 ## License
 
