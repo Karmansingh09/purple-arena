@@ -26,7 +26,7 @@ from typing import Any, Protocol
 
 
 DEFAULT_MODEL = "claude-sonnet-5-6"
-DEFAULT_OLLAMA_MODEL = "llama3.2:3b"   # small, tool-capable, ~2GB — runs on CPU
+DEFAULT_OLLAMA_MODEL = "qwen2.5:3b"   # small, tool-capable, ~2GB — runs on CPU
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 
 

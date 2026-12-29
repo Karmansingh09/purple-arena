@@ -23,7 +23,7 @@ model:
   #
   # PAID / HOSTED (needs ANTHROPIC_API_KEY): the Anthropic API.
   provider: "ollama"
-  name: "llama3.2:3b"
+  name: "qwen2.5:3b"           # better at tool use than llama3.2:3b, same ~2GB
   # For a hosted run instead, set provider: anthropic and one of:
   #   claude-haiku-5-5 (cheapest) · claude-sonnet-5-6 · claude-opus-5-6
   max_tokens: 2048

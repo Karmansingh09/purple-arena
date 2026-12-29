@@ -81,7 +81,7 @@ your own machine — no API key, no bill. Install [Ollama](https://ollama.com),
 pull a small tool-capable model, bring the lab up, and run:
 
 ```bash
-ollama pull llama3.2:3b            # ~2GB, one-time download
+ollama pull qwen2.5:3b            # ~2GB, one-time download
 cd lab && docker compose pull
 docker compose --profile targets --profile sensor --profile red up -d
 docker exec purple-arena-red-1 bash /provision.sh
