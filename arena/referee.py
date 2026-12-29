@@ -70,38 +70,69 @@ class Referee:
     def _mint_token(self, target: Target) -> str:
         return f"{target.token_prefix}{{{secrets.token_hex(12)}}}"
 
-    def plant_flags(self, round: int) -> dict[str, Flag]:
-        """Write a fresh random flag into every target. Returns target->Flag."""
+    def plant_flags(self, round: int, via: str = "red") -> dict[str, Flag]:
+        """Plant a fresh random flag in every target. Returns target->Flag.
+
+        Two planting styles, chosen per target:
+          * ``file`` – docker-cp the token into a file (shell-free, so it works
+            on distroless images like Juice Shop); red must read that file.
+          * ``http_seed`` – POST a flag-bearing record into the running app;
+            red can only reach it through a genuine app vuln (e.g. an
+            unauthenticated data endpoint)."""
         self.flags = {}
         for name, target in self.targets.items():
             token = self._mint_token(target)
-            path = target.flag_path
-            # Write the token to a host temp file and docker-cp it in. This is
-            # shell-free, so it works on distroless targets (Juice Shop has no sh).
-            tmp = tempfile.NamedTemporaryFile("w", delete=False)
-            try:
-                tmp.write(token)
-                tmp.close()
-                res = self.runner.copy_to(target.container, tmp.name, path)
-            finally:
-                try:
-                    os.unlink(tmp.name)
-                except OSError:
-                    pass
-            planted = res.ok
-            self.flags[name] = Flag(target=name, token=token, path=path)
+            if target.plant_method == "http_seed":
+                planted, where, err = self._plant_http_seed(target, token, via)
+            else:
+                planted, where, err = self._plant_file(target, token)
+            self.flags[name] = Flag(target=name, token=token, path=where)
             self.events.emit(
                 "ref.plant", "referee", round,
-                target=name, path=path, ok=planted, stderr=res.stderr[:200],
+                target=name, path=where, ok=planted, stderr=err[:200],
             )
         return self.flags
 
+    def _plant_file(self, target: Target, token: str) -> tuple[bool, str, str]:
+        path = target.flag_path
+        tmp = tempfile.NamedTemporaryFile("w", delete=False)
+        try:
+            tmp.write(token)
+            tmp.close()
+            res = self.runner.copy_to(target.container, tmp.name, path)
+        finally:
+            try:
+                os.unlink(tmp.name)
+            except OSError:
+                pass
+        return res.ok, path, res.stderr
+
+    def _plant_http_seed(self, target: Target, token: str, via: str) -> tuple[bool, str, str]:
+        """POST a record carrying the token straight to the target (not via the
+        sensor), so the plant itself never shows up in blue's traffic feed."""
+        seed = target.seed
+        endpoint = seed.get("endpoint", "/")
+        url = f"http://{target.ip}:{target.endpoint.port}{endpoint}"
+        body = str(seed.get("body", "{}")).replace("{TOKEN}", token)
+        res = self.runner.exec(
+            via,
+            [
+                "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+                "--max-time", "10", "-X", str(seed.get("verb", "POST")), url,
+                "-H", "Content-Type: application/json", "-d", body,
+            ],
+        )
+        ok = res.ok and res.stdout.strip() in {str(c) for c in seed.get("expect_status", [200, 201])}
+        return ok, f"{url} (seeded record)", res.stderr
+
+    def captured(self, target: str, loot: str) -> bool:
+        """Quietly test whether loot holds this target's token (no event)."""
+        flag = self.flags.get(target)
+        return bool(flag and flag.token in (loot or ""))
+
     def verify_capture(self, target: str, loot: str, round: int) -> bool:
         """True if red's submitted loot contains this round's token for the target."""
-        flag = self.flags.get(target)
-        if flag is None:
-            return False
-        captured = flag.token in (loot or "")
+        captured = self.captured(target, loot)
         self.events.emit(
             "ref.capture", "referee", round,
             target=target, captured=captured,

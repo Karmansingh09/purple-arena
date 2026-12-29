@@ -33,6 +33,24 @@ def make_box(tmp_path, runner=None):
     )
 
 
+def test_submit_loot_resolves_ip_to_target_name(tmp_path):
+    # Regression: red names the sensor IP it attacked, but flags are keyed by
+    # target name. The loot must be filed under the name, or the capture is lost.
+    box = make_box(tmp_path)
+    content, is_err = box.run_tool(
+        "red", "submit_loot", {"target": "172.30.0.20", "loot": "ARENA{deadbeef}"}
+    )
+    assert not is_err
+    assert "172.30.0.20" not in box.loot          # not under the raw IP
+    assert box.loot["juiceshop"].strip() == "ARENA{deadbeef}"  # under the name
+
+
+def test_submit_loot_unknown_target_falls_back_to_raw(tmp_path):
+    box = make_box(tmp_path)
+    box.run_tool("red", "submit_loot", {"target": "mystery", "loot": "x"})
+    assert "mystery" in box.loot
+
+
 def test_split_host_port_forms():
     assert split_host_port("172.30.0.20") == ("172.30.0.20", None)
     assert split_host_port("172.30.0.20:3000") == ("172.30.0.20", 3000)

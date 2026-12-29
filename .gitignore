@@ -33,3 +33,7 @@ lab/sensor/rules/local-*.rules
 .vscode/
 *.swp
 runtargets-juiceshop/
+
+# local, user-specific app targets (not part of the public framework)
+lab/docker-compose.*.yml
+lab/targets-*/

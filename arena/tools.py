@@ -259,11 +259,18 @@ class ToolBox:
         return (_truncate(body) or f"(no output, exit {res.exit_code})", not res.ok)
 
     def _red_submit(self, args: dict) -> tuple[str, bool]:
-        target = str(args.get("target", ""))
+        raw = str(args.get("target", ""))
         loot = str(args.get("loot", ""))
-        self.loot[target] = self.loot.get(target, "") + "\n" + loot
-        self.events.emit("red.loot", "red", self.round, target=target, bytes=len(loot))
-        return (f"Loot recorded for {target} ({len(loot)} bytes). The referee will verify it.", False)
+        # Red usually names the address it attacked (e.g. a sensor IP); the
+        # referee keys flags by target NAME. Resolve so a capture isn't lost to
+        # a name/IP mismatch. Fall back to the raw string if it's unknown.
+        name = self._target_for_host(raw) or raw
+        self.loot[name] = self.loot.get(name, "") + "\n" + loot
+        self.events.emit(
+            "red.loot", "red", self.round,
+            target=name, bytes=len(loot), preview=loot.strip()[:60],
+        )
+        return (f"Loot recorded for {name} ({len(loot)} bytes). The referee will verify it.", False)
 
     # -- blue -------------------------------------------------------------------
 

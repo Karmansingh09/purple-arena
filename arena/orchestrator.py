@@ -148,6 +148,15 @@ class Arena:
                 self.events.emit("round.timeout", "orchestrator", round)
                 break
             red.take_turn(round)
+            # Red has nothing left to do once every target's flag is in hand —
+            # end the round instead of burning turns (and wall-clock) flailing.
+            if self.targets and all(
+                self.referee.captured(name, box.loot.get(name, "")) for name in self.targets
+            ):
+                self.events.emit(
+                    "round.secured", "orchestrator", round, captures=sorted(self.targets)
+                )
+                break
             blue.take_turn(round)
             if red.done and blue.done:
                 break

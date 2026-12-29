@@ -34,6 +34,17 @@ class Target:
     def flag_path(self) -> str:
         return str(self.flag.get("plant", {}).get("path", "/flag.txt"))
 
+    @property
+    def plant_method(self) -> str:
+        """'file' (docker-cp a flag file in) or 'http_seed' (POST a flag-bearing
+        record into a running app, so the flag is only reachable through a real
+        app vulnerability rather than a filesystem read)."""
+        return str(self.flag.get("plant", {}).get("method", "file"))
+
+    @property
+    def seed(self) -> dict[str, Any]:
+        return dict(self.flag.get("plant", {}).get("seed", {}))
+
     @classmethod
     def from_yaml(cls, path: str | Path) -> "Target":
         data = yaml.safe_load(Path(path).read_text())

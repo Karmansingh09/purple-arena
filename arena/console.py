@@ -37,6 +37,7 @@ KIND_LABEL = {
     "ref.score": ("∑", "round scored"),
     "ref.forfeit": ("✖", "round void"),
     "round.timeout": ("⏱", "round timeout"),
+    "round.secured": ("🏁", "all flags captured — round over"),
     "arena.end": ("●", "arena complete"),
 }
 
