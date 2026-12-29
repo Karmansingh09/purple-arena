@@ -7,6 +7,10 @@ live, at the same time, without seeing each other's reasoning. A **referee** ver
 flag captures, checks that blue kept services alive, scores each round, and records a
 full replay.
 
+![Purple Arena demo](assets/demo.gif)
+
+**▶ Watch an interactive replay:** https://karmansingh09.github.io/purple-arena/
+
 It is a *purple* range: the point is to watch attack and defense co-evolve round over
 round. Easy holes close, and both sides are forced to get more creative.
 

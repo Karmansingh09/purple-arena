@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purple Arena — an agentic red-vs-blue cyber range</title>
+<meta name="description" content="Two teams of AI agents attack and defend an isolated lab, round over round. Watch a replay.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 ui-sans-serif,system-ui,sans-serif; background:#0b0c10; color:#e7e8ec; }
+  a { color:#8cc3ff; }
+  header { padding:56px 24px 32px; text-align:center; background:
+      radial-gradient(1200px 400px at 50% -10%, #241a33 0%, #0b0c10 60%); }
+  h1 { margin:0 0 8px; font-size:34px; letter-spacing:-.5px; }
+  h1 .r{color:#ff5c6c} h1 .b{color:#4aa3ff}
+  .tag { color:#aab0b8; max-width:640px; margin:0 auto 20px; }
+  .cta a { display:inline-block; margin:6px; padding:10px 18px; border-radius:10px;
+           text-decoration:none; font-weight:600; }
+  .cta .primary { background:#6b46c1; color:#fff; }
+  .cta .ghost { border:1px solid #33343c; color:#cdd0d6; }
+  main { max-width:900px; margin:0 auto; padding:16px 24px 64px; }
+  section { margin:40px 0; }
+  h2 { font-size:20px; border-bottom:1px solid #20212a; padding-bottom:8px; }
+  .diagram { font:13px/1.4 ui-monospace,monospace; background:#0f1016; border:1px solid #20212a;
+             border-radius:12px; padding:16px; color:#aeb3bd; overflow:auto; white-space:pre; }
+  /* replay player */
+  .player { background:#0f1016; border:1px solid #20212a; border-radius:12px; overflow:hidden; }
+  .bar { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid #20212a; }
+  .bar .dot{width:11px;height:11px;border-radius:50%}
+  .score { margin-left:auto; font:14px ui-monospace,monospace; }
+  .score .r{color:#ff5c6c;font-weight:700} .score .b{color:#4aa3ff;font-weight:700}
+  .stage { padding:14px 16px; min-height:320px; font:14px/1.7 ui-monospace,monospace; }
+  .ev { display:grid; grid-template-columns:70px 1fr; gap:10px; padding:3px 0; opacity:0;
+        transform:translateY(4px); transition:opacity .3s, transform .3s; }
+  .ev.show { opacity:1; transform:none; }
+  .ev .who{font-weight:700}
+  .who.red{color:#ff5c6c} .who.blue{color:#4aa3ff} .who.referee{color:#f5b942}
+  .controls { padding:10px 14px; border-top:1px solid #20212a; display:flex; gap:10px; align-items:center; }
+  button { background:#1a1b22; color:#dfe1e6; border:1px solid #2c2d36; border-radius:8px;
+           padding:7px 14px; cursor:pointer; font-size:14px; }
+  button:hover{border-color:#6b46c1}
+  .muted{color:#8a909a;font-size:13px}
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+  .card { background:#0f1016; border:1px solid #20212a; border-radius:12px; padding:16px; }
+  .card h3{margin:0 0 6px;font-size:15px}
+  .card.red{border-top:3px solid #ff5c6c} .card.blue{border-top:3px solid #4aa3ff}
+  .card.ref{border-top:3px solid #f5b942}
+  footer{ text-align:center; color:#7b818b; padding:32px; border-top:1px solid #16171e; font-size:14px;}
+  .note{color:#8a909a;font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="r">Red</span> vs <span class="b">Blue</span> — Purple Arena</h1>
+  <p class="tag">Two teams of AI agents attack and defend a deliberately vulnerable lab,
+     at the same time, round over round. A referee verifies captures, scores, and records
+     every move. Watch a round below.</p>
+  <div class="cta">
+    <a class="primary" href="#watch">▶ Watch a round</a>
+    <a class="ghost" href="https://github.com/Karmansingh09/purple-arena">View on GitHub</a>
+  </div>
+</header>
+
+<main>
+  <section id="watch">
+    <h2>Live replay</h2>
+    <div class="player">
+      <div class="bar">
+        <span class="dot" style="background:#ff5c6c"></span>
+        <span class="dot" style="background:#4aa3ff"></span>
+        <span class="dot" style="background:#f5b942"></span>
+        <span class="muted" id="subtitle">example round · juiceshop</span>
+        <span class="score" id="score"><span class="r">RED 0</span> · <span class="b">BLUE 0</span></span>
+      </div>
+      <div class="stage" id="stage"></div>
+      <div class="controls">
+        <button id="play">▶ Play</button>
+        <button id="replay">↻ Replay</button>
+        <span class="muted" id="status"></span>
+      </div>
+    </div>
+    <p class="note" id="note"></p>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <div class="diagram">          ┌─────────── isolated network (no internet) ───────────┐
+   RED ───┼──►  vulnerable targets  ───►  sensor (records traffic)  │
+  agents  └───────────────────────────────────┼───────────────────┘
+                                               ▼
+                                          BLUE agents
+                                     (see logs + traffic only)
+          REFEREE ◄── verifies flag captures · scores · writes replay</div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card red"><h3>Red team</h3>Recon, then exploit — SQLi, broken access control, file-access bugs. Every action is checked against an authorization allowlist; off-list = round forfeit.</div>
+      <div class="card blue"><h3>Blue team</h3>Reads the traffic feed, raises detections with evidence, and patches holes in its own services — without taking them down.</div>
+      <div class="card ref"><h3>Referee</h3>Plants a random flag each round, verifies real captures, health-checks services, and scores red vs blue.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Run it yourself</h2>
+    <div class="diagram"># free, no setup, no cost:
+git clone https://github.com/Karmansingh09/purple-arena
+cd purple-arena && pip install -r requirements.txt
+cp config/scope.example.yaml config/scope.yaml
+python -m arena run --dry-run --rounds 3</div>
+    <p class="muted">A full live game runs on a local model (free, via Ollama) or a hosted one.
+       See the <a href="https://github.com/Karmansingh09/purple-arena#readme">README</a>.</p>
+  </section>
+</main>
+
+<footer>
+  Built with Purple Arena · <a href="https://github.com/Karmansingh09/purple-arena">github.com/Karmansingh09/purple-arena</a><br>
+  <span class="muted">For authorized lab use only. The arena attacks only its own isolated targets.</span>
+</footer>
+
+<script>
+let DATA = null, timers = [];
+const stage = document.getElementById('stage');
+const colors = { red:'#ff5c6c', blue:'#4aa3ff', referee:'#f5b942' };
+
+fetch('replay.json').then(r => r.json()).then(d => {
+  DATA = d;
+  document.getElementById('subtitle').textContent = 'example round · ' + d.target;
+  document.getElementById('note').textContent = d.note || '';
+  render(true);
+});
+
+function clearTimers(){ timers.forEach(clearTimeout); timers = []; }
+
+function render(initial){
+  clearTimers();
+  stage.innerHTML = '';
+  setScore(0,0);
+  document.getElementById('status').textContent = initial ? 'press Play' : '';
+  DATA.events.forEach(ev => {
+    const row = document.createElement('div');
+    row.className = 'ev';
+    row.innerHTML = `<span class="who ${ev.actor}">${ev.actor}</span><span>${ev.text}</span>`;
+    stage.appendChild(row);
+    ev._el = row;
+  });
+}
+
+function setScore(r,b){
+  document.getElementById('score').innerHTML =
+    `<span class="r">RED ${r}</span> · <span class="b">BLUE ${b}</span>`;
+}
+
+function play(){
+  render(false);
+  document.getElementById('status').textContent = 'playing…';
+  const base = 650; // ms between steps
+  DATA.events.forEach((ev,i) => {
+    timers.push(setTimeout(() => {
+      ev._el.classList.add('show');
+      ev._el.scrollIntoView({block:'nearest'});
+      if (ev.kind === 'capture') setScore(DATA.final.red, parseInt(document.getElementById('score').textContent.match(/BLUE (\d+)/)[1]));
+      if (ev.kind === 'score') setScore(DATA.final.red, DATA.final.blue);
+    }, i*base));
+  });
+  timers.push(setTimeout(()=>{ document.getElementById('status').textContent =
+     `final · ${DATA.final.winner.toUpperCase()}`; }, DATA.events.length*base));
+}
+
+document.getElementById('play').onclick = play;
+document.getElementById('replay').onclick = play;
+</script>
+</body>
+</html>
