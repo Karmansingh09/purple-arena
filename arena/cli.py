@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from . import resolve_project_path
 from .console import make_live_sink, print_scoreboard, replay as replay_run
 from .orchestrator import Arena
 
@@ -36,9 +37,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--dry-run", action="store_true", help="no Docker, no model spend")
     run.add_argument("--rounds", type=int, default=None, help="override round count")
     run.add_argument("--quiet", action="store_true", help="don't stream events, just the final table")
-    run.add_argument("--config", default="config/arena.yaml")
-    run.add_argument("--scope", default="config/scope.yaml")
-    run.add_argument("--targets", default="lab/targets")
+    run.add_argument("--config", default=None, help="defaults to the project's config/arena.yaml")
+    run.add_argument("--scope", default=None, help="defaults to the project's config/scope.yaml")
+    run.add_argument("--targets", default=None, help="defaults to the project's lab/targets")
 
     rep = sub.add_parser("replay", help="re-watch a past round in the terminal")
     rep.add_argument("run_dir", help="path to a runs/<id> directory")
@@ -51,8 +52,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "run":
         sink = None if args.quiet else make_live_sink(True)
+        config_path = args.config or resolve_project_path("config/arena.yaml")
+        scope_path = args.scope or resolve_project_path("config/scope.yaml")
+        targets_dir = args.targets or resolve_project_path("lab/targets")
         arena = Arena.build(
-            config_path=args.config, scope_path=args.scope, targets_dir=args.targets,
+            config_path=config_path, scope_path=scope_path, targets_dir=targets_dir,
             dry_run=args.dry_run, rounds=args.rounds, on_emit=sink,
         )
         _banner("DRY-RUN (no Docker, no model)" if args.dry_run else "LIVE", arena)

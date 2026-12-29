@@ -75,8 +75,11 @@ Runs end to end. Built incrementally — see the commit history.
 pip install -r requirements.txt
 cp config/scope.example.yaml config/scope.yaml      # your local allowlist
 
+# optional: install the `arena` command so it runs from ANY directory
+pip install -e .            # then just `arena run ...` anywhere
+
 # 1) Exercise the whole pipeline for free — no Docker, no model, no network:
-python -m arena run --dry-run --rounds 3
+python -m arena run --dry-run --rounds 3           # or: arena run --dry-run --rounds 3
 ```
 
 ### Play for real, for free (local model)

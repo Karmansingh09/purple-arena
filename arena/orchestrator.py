@@ -72,8 +72,13 @@ class Arena:
         targets = load_targets(targets_dir)
 
         run_id = run_id or time.strftime("%Y%m%d-%H%M%S")
-        runs_dir = config.get("paths", {}).get("runs_dir", "runs")
-        events = EventLog(Path(runs_dir) / run_id / "events.jsonl", on_emit=on_emit)
+        runs_dir = Path(config.get("paths", {}).get("runs_dir", "runs"))
+        if not runs_dir.is_absolute():
+            # anchor relative run output to the project root so `arena` works
+            # from any directory and replay paths stay findable
+            from . import PROJECT_ROOT
+            runs_dir = PROJECT_ROOT / runs_dir
+        events = EventLog(runs_dir / run_id / "events.jsonl", on_emit=on_emit)
 
         runner: Runner = _dry_runner() if dry_run else DockerRunner()
         referee = Referee(config=config, targets=targets, runner=runner, events=events)
